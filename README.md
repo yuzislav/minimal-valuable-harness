@@ -255,3 +255,6 @@ npm run eval:all
 # Run a specific eval suite (e.g., shop-mcp.eval.ts)
 npm run eval:shop
 ```
+## 🔭 Agentic Loop Explorer
+
+`explorer/index.html` is a single-file interactive diagram of the agent loop for teaching (system prompt + messages → LLM → stop reason → tool or answer). It has playable scenarios, an "Under the hood" layer, and a live view of the request JSON. Open the file in a browser, or let the `Deploy explorer to Pages` workflow publish it to GitHub Pages (Settings → Pages → Source: GitHub Actions).
