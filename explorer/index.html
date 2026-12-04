@@ -101,6 +101,7 @@ tr.pick td{background:color-mix(in srgb,var(--llm) 8%,transparent)}
       <select id="scen" aria-label="Scenario">
         <option value="chat">Scenario: just a conversation</option>
         <option value="tool">Scenario: a tool call</option>
+        <option value="skill">Scenario: using a skill</option>
         <option value="fix">Scenario: self-correction</option>
         <option value="cut">Scenario: max_tokens</option>
         <option value="over">Scenario: context overload</option>
@@ -221,6 +222,17 @@ const SC={
   {t:'A confident wrong answer',p:'The facts are gone from the context, so the model fills the gap with plausible numbers: €119.90 and card 5512 instead of €129.90 and 5521. Sometimes it would call order_lookup again; nothing guarantees it. This is why key facts need pinning (zoom-in 15).',w:['p-req','p-out','p-end','p-save'],hl:['llm','stop','end'],stop:'end',iter:2,add:['assistant','Done: refunded €119.90 to card ending 5512.']}
  ],
 
+ skill:[
+  {t:'The user asks for a routine',p:'Nothing in the message says how the routine works. That knowledge lives in a skill file, skills/morning_routine.md.',w:['p-user'],hl:['user','messages'],add:['user','Good morning! Run my morning routine.']},
+  {t:'Only the skill index is in context',p:'The system prompt lists each skill as one line: "morning_routine: A step-by-step flow for the morning routine." The steps themselves are not sent. Switch to Under the hood to see the Skills row.',w:['p-req'],hl:['request','llm','system','sys-skills']},
+  {t:'The model asks for the skill',p:'It matches the request to the index line and calls the read_skill tool. Loading a skill is an ordinary tool call.',w:['p-out','p-save'],hl:['llm','stop'],stop:'tool',add:['assistant','<tool_call><name>read_skill</name>\n<arguments><skill_name>morning_routine</skill_name></arguments></tool_call>']},
+  {t:'The skill enters the history',p:'The harness returns the skill file body as the tool result. From now on the steps are in the context, as a message, and can be trimmed like any other message. This is progressive disclosure: pay for a skill only when it is used.',w:['p-tool','p-back'],hl:['tools','messages','loop'],stop:'tool',iter:1,add:['tool','Tool execution results:\nTool: read_skill\nResult: {"content": "# Morning Routine Flow\\n1. Check Weather: use the weather tool for Paris (forecastDays = 0).\\n2. Tell a Joke: use read_skill to read joke_skill.\\n3. Present: combine both into a cheerful greeting."}']},
+  {t:'Step 1 of the skill: weather',p:'The model now follows the instructions it just read and calls the weather tool with the arguments the skill named.',w:['p-req','p-out','p-save'],hl:['request','llm','stop'],stop:'tool',iter:1,add:['assistant','<tool_call><name>weather</name>\n<arguments><cityName>Paris</cityName><forecastDays>0</forecastDays></arguments></tool_call>']},
+  {t:'Weather result',p:'Another round trip through the tool runner.',w:['p-tool','p-back'],hl:['tools','messages','loop'],stop:'tool',iter:2,add:['tool','Tool execution results:\nTool: weather\nResult: Paris today: 9°C, sunny']},
+  {t:'Step 2: a skill loads a skill',p:'The routine says to read joke_skill, so the model calls read_skill again. Skills can chain.',w:['p-req','p-out','p-save'],hl:['request','llm','stop'],stop:'tool',iter:2,add:['assistant','<tool_call><name>read_skill</name>\n<arguments><skill_name>joke_skill</skill_name></arguments></tool_call>']},
+  {t:'The second skill arrives',p:'The body of skills/joke.md joins the history.',w:['p-tool','p-back'],hl:['tools','messages','loop'],stop:'tool',iter:3,add:['tool','Tool execution results:\nTool: read_skill\nResult: {"content": "Here are some jokes: 1. Why did the chicken cross the road? To get to the other side."}']},
+  {t:'Step 3: present',p:'No more tool calls: end_turn. One user request took four model calls and three of the five allowed loops; a longer skill could hit maxIterations.',w:['p-req','p-out','p-end','p-save'],hl:['llm','stop','end'],stop:'end',iter:3,add:['assistant','Good morning! Paris is sunny and 9°C today. And a joke to start the day: why did the chicken cross the road? To get to the other side. Have a great day!']}
+ ],
  cut:[
   {t:'The user asks for a lot',p:'A request whose answer is longer than the output limit.',w:['p-user'],hl:['user','messages'],add:['user','Write a 5,000-word history of Lisbon.']},
   {t:'Send everything to the model',p:'System prompt and history go out as one request.',w:['p-req'],hl:['request','llm']},
@@ -265,7 +277,7 @@ function draw(){
  // system prompt
  s+=box('system',160,25,250,212,tx(176,54,'System prompt')+`<text x="396" y="54" class="mono" text-anchor="end" style="fill:var(--llm)">"system"</text>`+tx(176,74,'sent with every call','t2')+
   `<g class="o">${tx(176,124,'Who the agent is,','t2')}${tx(176,144,'which tools and skills exist,','t2')}${tx(176,164,'how to call a tool.','t2')}</g>`).replace('class="node"',`class="node ${hl('system',C.system)}"`);
- s+=`<g class="d">`+['sys-tools|Tools: weather, curl, exec, read_skill','sys-skills|Skills: joke_skill, morning_routine','sys-format|Format: <tool_call> XML + examples'].map((r,i)=>{const[id,l]=r.split('|');return `<g class="node ${S.sel===id?'sel':''}" data-id="${id}" tabindex="0" role="button" aria-label="${esc(INFO[id].t)}"><rect class="box" x="174" y="${88+i*40}" width="222" height="32" rx="6"/>${tx(184,109+i*40,l,'t2')}</g>`}).join('')+
+ s+=`<g class="d">`+['sys-tools|Tools: weather, curl, exec, read_skill','sys-skills|Skills: joke_skill, morning_routine','sys-format|Format: <tool_call> XML + examples'].map((r,i)=>{const[id,l]=r.split('|');return `<g class="node ${on.has(id)?'on':''} ${S.sel===id?'sel':''}" style="--hl:var(--llm)" data-id="${id}" tabindex="0" role="button" aria-label="${esc(INFO[id].t)}"><rect class="box" x="174" y="${88+i*40}" width="222" height="32" rx="6"/>${tx(184,109+i*40,l,'t2')}</g>`}).join('')+
   `<text x="184" y="226" class="t2" style="font-size:11px;fill:var(--tool)">+ MCP tools merged into this list</text></g>`;
  // messages
  const mh=S.msgs.length;
@@ -378,7 +390,7 @@ function showMsg(idx){
 }
 function intro(){
  S.sel=null;
- document.getElementById('panel').innerHTML=`<div class="kind">Inspector</div><h2>Click any box</h2><p>Each box opens its explanation, the zoom-in lessons that start there, and the code that implements it.</p><p>Switch to <b>Under the hood</b> to see what the overview hides: the parts of the system prompt, the context budget, the parser, the MCP server.</p><p class="note">Try the scenarios: a plain conversation with no tools, a normal tool call, a model fixing its own mistake, an answer cut off by max_tokens, a context so full that trimming throws away the facts the model needs, and the same overload fixed with a Persistent Case Facts Block.</p>`;
+ document.getElementById('panel').innerHTML=`<div class="kind">Inspector</div><h2>Click any box</h2><p>Each box opens its explanation, the zoom-in lessons that start there, and the code that implements it.</p><p>Switch to <b>Under the hood</b> to see what the overview hides: the parts of the system prompt, the context budget, the parser, the MCP server.</p><p class="note">Try the scenarios: a plain conversation with no tools, a normal tool call, a skill being loaded and followed, a model fixing its own mistake, an answer cut off by max_tokens, a context so full that trimming throws away the facts the model needs, and the same overload fixed with a Persistent Case Facts Block.</p>`;
 }
 
 document.getElementById('panel').addEventListener('click',e=>{const b=e.target.closest('[data-fmt]');if(b){S.fmt=b.dataset.fmt;show('request')}});
