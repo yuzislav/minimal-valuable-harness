@@ -152,7 +152,7 @@ const ZOOM=[
  {n:5,name:'Output format enforcement',at:['stop','sys-format'],see:'Format rules and examples in the prompt, a parser that extracts <tool_call> blocks, and schema validation of the arguments.',code:['src/harness/parsers/OutputParser.ts','src/harness/parsers/JsonOutputParser.ts','src/harness/utils/zodSchema.ts']},
  {n:6,name:'Self-correction loop',at:['tools','stop'],see:'A bad call or failing tool becomes a new user message with the error; the model reads it and retries.',code:['src/harness/core/Agent.ts']},
  {n:7,name:'Loop guards',at:['loop','tools'],see:'Max iterations, rate limiting, tool output truncation, and rolling the history back when the provider fails.',code:['src/harness/core/Agent.ts','src/harness/utils/truncate.ts']},
- {n:8,name:'Skills',at:['sys-skills','tools'],see:'Progressive disclosure: only a one-line index sits in the system prompt; the full skill enters the history when the model calls read_skill.',code:['src/harness/skills/index.ts','skills/joke.md','src/evals/cases/skills.eval.ts']},
+ {n:8,name:'Skills',at:['sys-skills','tools','skillfile'],see:'Progressive disclosure: only a one-line index sits in the system prompt; the full skill enters the history when the model calls read_skill.',code:['src/harness/skills/index.ts','skills/joke.md','src/evals/cases/skills.eval.ts']},
  {n:9,name:'MCP tool injection',at:['mcp','sys-tools','tools'],see:'An MCP server is started, its tools are listed and merged with the local ones, so in the prompt they look like any other tool.',code:['src/harness/mcp/index.ts','src/harness/mcp/MCPLoader.ts','mcp.json']},
  {n:10,name:'State across turns',at:['messages','user'],see:'The history is the agent\'s only memory: watch it grow per turn and per tool call, and get restored after a failure.',code:['src/harness/memory/ConversationMemory.ts']},
  {n:11,name:'Context budget and trimming',at:['messages','budget'],see:'The window shared by system prompt and history, and what cut_middle and drop_oldest remove when it fills up.',code:['src/harness/memory/CutMiddleStrategy.ts','src/harness/memory/DropOldestStrategy.ts','src/harness/memory/trimming.ts']},
@@ -178,6 +178,7 @@ const INFO={
  tools:{k:'The harness',t:'Tool runner',p:'The harness, not the model, runs tools: it looks the tool up, validates the arguments against the schema, executes it, truncates long output and writes the result back as a new message.'},
  mcp:{k:'External',t:'MCP server',p:'A separate process (here shop-analytics, from mcp.json). At start-up the harness lists its tools; at run time it forwards calls to it over stdio.'},
  facts:{k:'Mitigation',t:'Persistent Case Facts Block',p:'A small structured block of the facts the task depends on (ids, amounts, card, status). The harness extracts them from tool results and keeps them in its own state, not in the history. On every call it appends the block as the last content block of the final user message, without saving it. Two wins: trimming never touches it, and the prompt cache survives, because tools, system and history stay an unchanged prefix (cache_control sits on the block just before the facts) and only this small tail is new each call. Putting it in the system prompt instead would invalidate the cached system and history every time a fact changed. Not in the harness yet: it needs a facts map on the Agent and a step that appends it when building the request.'},
+ skillfile:{k:'File on disk',t:'Skill file',p:'A skill is a Markdown file in skills/. Its front matter (name and description) is read at start-up and becomes one line of the skills index in every system prompt: cheap, always visible. Its body stays on disk until the model calls read_skill with that name; then the harness returns the body as a tool result and it enters the history. Watch the two highlighted parts move as you step through.'},
  loop:{k:'Guard',t:'Iteration counter',p:'Each trip around the loop costs one model call. The harness stops after maxIterations (5 by default) so a confused model cannot loop forever.'}
 };
 
@@ -224,13 +225,13 @@ const SC={
 
  skill:[
   {t:'The user asks for a routine',p:'Nothing in the message says how the routine works. That knowledge lives in a skill file, skills/morning_routine.md.',w:['p-user'],hl:['user','messages'],add:['user','Good morning! Run my morning routine.']},
-  {t:'Only the skill index is in context',p:'The system prompt lists each skill as one line: "morning_routine: A step-by-step flow for the morning routine." The steps themselves are not sent. Switch to Under the hood to see the Skills row.',w:['p-req'],hl:['request','llm','system','sys-skills']},
+  {fm:true,t:'Only the skill index is in context',p:'The system prompt lists each skill as one line: "morning_routine: A step-by-step flow for the morning routine." The steps themselves are not sent. Switch to Under the hood to see the Skills row.',w:['p-req'],hl:['request','llm','system','sys-skills']},
   {t:'The model asks for the skill',p:'It matches the request to the index line and calls the read_skill tool. Loading a skill is an ordinary tool call.',w:['p-out','p-save'],hl:['llm','stop'],stop:'tool',add:['assistant','<tool_call><name>read_skill</name>\n<arguments><skill_name>morning_routine</skill_name></arguments></tool_call>']},
-  {t:'The skill enters the history',p:'The harness returns the skill file body as the tool result. From now on the steps are in the context, as a message, and can be trimmed like any other message. This is progressive disclosure: pay for a skill only when it is used.',w:['p-tool','p-back'],hl:['tools','messages','loop'],stop:'tool',iter:1,add:['tool','Tool execution results:\nTool: read_skill\nResult: {"content": "# Morning Routine Flow\\n1. Check Weather: use the weather tool for Paris (forecastDays = 0).\\n2. Tell a Joke: use read_skill to read joke_skill.\\n3. Present: combine both into a cheerful greeting."}']},
+  {body:'morning',t:'The skill enters the history',p:'The harness returns the skill file body as the tool result. From now on the steps are in the context, as a message, and can be trimmed like any other message. This is progressive disclosure: pay for a skill only when it is used.',w:['p-tool','p-back'],hl:['tools','messages','loop'],stop:'tool',iter:1,add:['tool','Tool execution results:\nTool: read_skill\nResult: {"content": "# Morning Routine Flow\\n1. Check Weather: use the weather tool for Paris (forecastDays = 0).\\n2. Tell a Joke: use read_skill to read joke_skill.\\n3. Present: combine both into a cheerful greeting."}']},
   {t:'Step 1 of the skill: weather',p:'The model now follows the instructions it just read and calls the weather tool with the arguments the skill named.',w:['p-req','p-out','p-save'],hl:['request','llm','stop'],stop:'tool',iter:1,add:['assistant','<tool_call><name>weather</name>\n<arguments><cityName>Paris</cityName><forecastDays>0</forecastDays></arguments></tool_call>']},
   {t:'Weather result',p:'Another round trip through the tool runner.',w:['p-tool','p-back'],hl:['tools','messages','loop'],stop:'tool',iter:2,add:['tool','Tool execution results:\nTool: weather\nResult: Paris today: 9°C, sunny']},
   {t:'Step 2: a skill loads a skill',p:'The routine says to read joke_skill, so the model calls read_skill again. Skills can chain.',w:['p-req','p-out','p-save'],hl:['request','llm','stop'],stop:'tool',iter:2,add:['assistant','<tool_call><name>read_skill</name>\n<arguments><skill_name>joke_skill</skill_name></arguments></tool_call>']},
-  {t:'The second skill arrives',p:'The body of skills/joke.md joins the history.',w:['p-tool','p-back'],hl:['tools','messages','loop'],stop:'tool',iter:3,add:['tool','Tool execution results:\nTool: read_skill\nResult: {"content": "Here are some jokes: 1. Why did the chicken cross the road? To get to the other side."}']},
+  {body:'joke',t:'The second skill arrives',p:'The body of skills/joke.md joins the history.',w:['p-tool','p-back'],hl:['tools','messages','loop'],stop:'tool',iter:3,add:['tool','Tool execution results:\nTool: read_skill\nResult: {"content": "Here are some jokes: 1. Why did the chicken cross the road? To get to the other side."}']},
   {t:'Step 3: present',p:'No more tool calls: end_turn. One user request took four model calls and three of the five allowed loops; a longer skill could hit maxIterations.',w:['p-req','p-out','p-end','p-save'],hl:['llm','stop','end'],stop:'end',iter:3,add:['assistant','Good morning! Paris is sunny and 9°C today. And a joke to start the day: why did the chicken cross the road? To get to the other side. Have a great day!']}
  ],
  cut:[
@@ -308,6 +309,22 @@ function draw(){
  s+=`<text x="535" y="508" class="lab" text-anchor="middle" style="fill:${st.stop==='bad'?C.bad:C.tool}">${st.stop==='bad'?'error':'tool_result'} → new message</text>`;
  s+=`<g class="node ${hl('loop',C.tool)}" data-id="loop" tabindex="0" role="button" aria-label="Iteration counter"><rect class="box" x="470" y="538" width="130" height="34" rx="17"/>${tx(535,560,`loop ${st.iter||0} of 5`,'lab','middle')}</g>`;
  s+=`<text x="452" y="452" class="t2 d" style="font-size:11px">reply saved</text>`;
+ if(S.sc==='skill'){
+  const F=[{id:'morning',y:18,file:'morning_routine.md',fm:['name: morning_routine','description: …'],body:['# Morning Routine Flow','1. Check Weather','2. Tell a Joke','3. Present']},
+           {id:'joke',y:206,file:'joke.md',fm:['name: joke_skill','description: …'],body:['Here are some jokes:','1. Why did the','   chicken cross…']}];
+  const fmOn=!!st.fm,lines=(arr,x,y,col)=>arr.map((l,i)=>`<text x="${x}" y="${y+i*14}" class="mono" style="font-size:10px;fill:${col}">${esc(l)}</text>`).join('');
+  F.forEach(t=>{const bOn=st.body===t.id,y=t.y;
+   s+=`<g class="node" data-id="skillfile" tabindex="0" role="button" aria-label="${t.file}"><rect class="box" x="6" y="${y}" width="136" height="178" rx="8"/>
+   <text x="14" y="${y+17}" class="lab" style="font-size:12px">${t.file}</text>
+   <rect x="10" y="${y+24}" width="128" height="58" rx="4" fill="color-mix(in srgb,var(--sys) ${fmOn?26:10}%,var(--bg))" stroke="${fmOn?'var(--sys)':'none'}" stroke-width="2"/>
+   <text x="14" y="${y+37}" class="t2" style="font-size:10px;font-weight:600">front matter</text>${lines(t.fm,14,y+52,'var(--ink)')}
+   <rect x="10" y="${y+88}" width="128" height="84" rx="4" fill="color-mix(in srgb,var(--tool) ${bOn?24:8}%,var(--bg))" stroke="${bOn?'var(--tool)':'none'}" stroke-width="2"/>
+   <text x="14" y="${y+101}" class="t2" style="font-size:10px;font-weight:600;fill:var(--tool)">body</text>${lines(t.body,14,y+116,'var(--ink)')}</g>`;
+   if(fmOn)s+=`<path class="wire on" style="--hl:var(--sys)" d="M138,${y+53} C152,${y+53} 150,${t.id==='morning'?138:150} 172,${t.id==='morning'?138:150}" marker-end="url(#ar)" stroke-dasharray="5 4"/>`;
+   if(bOn)s+=`<path class="wire on" style="--hl:var(--tool)" d="M138,${y+130} C156,${y+130} 150,${318+(shown.length-1)*34+14} 172,${318+(shown.length-1)*34+14}" marker-end="url(#ar)" stroke-dasharray="5 4"/>`;
+  });
+  if(fmOn)s+=`<text x="285" y="16" class="lab" text-anchor="middle" style="fill:var(--sys)">front matter → skills index</text>`;
+ }
  s+=`<circle id="tok" r="8" fill="var(--llm)" opacity="0"/>`;
  svg.innerHTML=s;svg.classList.toggle('dimtools',S.sc==='chat');
 }
