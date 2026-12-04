@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agentic Loop Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a teaching aid shown to students on a projector
+   IDEA a transit-style route map of one agent turn; a token rides the route, messages pile up in the history
+   PICTURE the loop diagram itself, clickable stations, with an overview and an under-the-hood layer
+   COLOUR white ground, near-black ink, ultramarine for the model; one fixed colour per message role
+   TYPE Spectral for titles, Inter for UI, JetBrains Mono for payloads
+   LAYOUT laptop: title and controls on top, diagram left with inspector right; phone: stacked, diagram scrolls sideways */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#e9e9f2);--mute:light-dark(#5d5a66,#a3a3b5);--line:light-dark(#d9d8e0,#2c2e44);--panel:light-dark(#f5f5f9,#151729);--llm:light-dark(#1d2bd8,#7d88ff);--sys:light-dark(#5b6170,#9aa1b3);--user:light-dark(#0f7a54,#4fd1a0);--asst:light-dark(#1d2bd8,#7d88ff);--tool:light-dark(#c2410c,#ff9a5c);--bad:light-dark(#c8102e,#ff6b81)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1400px;margin:0 auto}
+h1,h2{font-family:Spectral,Georgia,serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4vw,46px)}
+h2{font-size:30px;margin-bottom:8px}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 10px}
+.lede{color:var(--mute);max-width:62ch;margin-top:8px}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:500 14px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-height:40px;cursor:pointer}
+button:hover,select:hover{border-color:var(--llm)}
+button:focus-visible,select:focus-visible,.node:focus-visible{outline:2px solid var(--llm);outline-offset:2px}
+button.pri{background:var(--llm);border-color:var(--llm);color:light-dark(#fff,#0d0e18)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;margin-top:20px}
+.stage{border:1px solid var(--line);border-radius:12px;overflow:hidden;align-self:start}
+.scroll{overflow-x:auto}
+svg#dia{display:block;width:100%;min-width:700px;height:auto;font-family:Inter,sans-serif}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.node{cursor:pointer}
+.node rect.box,.node path.box{fill:var(--bg);stroke:var(--line);stroke-width:1.5;transition:stroke .2s}
+.node:hover rect.box,.node:hover path.box{stroke:var(--llm)}
+.node.on rect.box,.node.on path.box{stroke:var(--hl,var(--llm));stroke-width:3.5}
+.node.sel rect.box,.node.sel path.box{stroke-dasharray:6 4;stroke:var(--ink)}
+.wire{fill:none;stroke:var(--line);stroke-width:2.5}
+.wire.on{stroke:var(--hl,var(--llm));stroke-width:3.5}
+.t1{font-size:17px;font-weight:700;fill:var(--ink)}
+.t2{font-size:13px;fill:var(--mute)}
+.lab{font-size:13px;font-weight:600;fill:var(--ink)}
+.mono{fill:var(--ink);font-family:'JetBrains Mono',monospace;font-size:12px}
+.dimtools [data-id=tools],.dimtools [data-id=loop],.dimtools [data-id=mcp],.dimtools #p-tool,.dimtools #p-back,.dimtools #p-mcp{opacity:.3}
+.d{display:none}
+.deep .d{display:inline}
+.deep .o{display:none}
+.cap{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px 16px;align-items:center;padding:14px 16px;border-top:1px solid var(--line);background:var(--panel)}
+.cap b{font-size:17px}
+.cap .n{font:600 13px 'JetBrains Mono',monospace;color:var(--mute);white-space:nowrap}
+.cap p{margin:2px 0 0;color:var(--mute);font-size:15px}
+aside{background:var(--panel);border-radius:12px;padding:20px;align-self:start;position:sticky;top:16px}
+aside .kind{font-size:13px;font-weight:600;color:var(--llm);margin-bottom:4px}
+aside h2{font-size:26px}
+aside ul{padding-left:18px;margin:6px 0 12px}
+aside li{margin-bottom:4px}
+aside code,td code{font:12.5px 'JetBrains Mono',monospace;overflow-wrap:anywhere}
+.newm{display:inline-block;width:100%;background:color-mix(in srgb,var(--c) 16%,transparent);box-shadow:inset 3px 0 var(--c)}
+pre{font:12.5px/1.5 'JetBrains Mono',monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 12px;max-height:220px;overflow:auto}
+a{color:var(--llm)}
+.zchip{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;margin-right:4px;background:color-mix(in srgb,var(--llm) 14%,transparent);color:var(--llm)}
+.gap{background:color-mix(in srgb,var(--tool) 16%,transparent);color:var(--tool)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);padding:10px 16px;border-top:1px solid var(--line)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th{text-align:left;font-weight:600;color:var(--mute);border-bottom:2px solid var(--ink);padding:8px 10px}
+td{border-bottom:1px solid var(--line);padding:9px 10px;vertical-align:top}
+td:first-child{font:600 13px 'JetBrains Mono',monospace;color:var(--mute)}
+tr.pick td{background:color-mix(in srgb,var(--llm) 8%,transparent)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 28px;margin-top:12px}
+.ph{border-top:3px solid var(--ink);padding-top:10px}
+.ph h3{font-family:Spectral,Georgia,serif;font-size:21px}
+.ph p{font-size:15px;color:var(--mute)}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}aside{position:static}.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}.cap{grid-template-columns:minmax(0,1fr)}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font:600 12px Inter,sans-serif;color:var(--mute)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="band">
+  <div class="top">
+    <div>
+      <h1>The agentic loop</h1>
+      <p class="lede">One turn of an agent: the harness sends the system prompt and the message history to a stateless model, reads why it stopped, and either runs a tool and loops, or answers. Press Play, then click any box to zoom in.</p>
+    </div>
+    <div class="ctrls">
+      <div class="seg" role="group" aria-label="Detail level">
+        <button id="lvO" aria-pressed="true">Overview</button><button id="lvD" aria-pressed="false">Under the hood</button>
+      </div>
+      <select id="scen" aria-label="Scenario">
+        <option value="chat">Scenario: just a conversation</option>
+        <option value="tool">Scenario: a tool call</option>
+        <option value="fix">Scenario: self-correction</option>
+        <option value="cut">Scenario: max_tokens</option>
+        <option value="over">Scenario: context overload</option>
+        <option value="facts">Scenario: overload + case facts</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="stage">
+      <div class="scroll"><svg id="dia" viewBox="0 -34 1000 634" role="img" aria-label="Agentic loop diagram"></svg></div>
+      <div class="cap">
+        <span class="n" id="stepN">0 / 0</span>
+        <div><b id="stepT"></b><p id="stepP"></p></div>
+        <div class="ctrls"><button id="prev" aria-label="Previous step">Back</button><button id="play" class="pri">Play</button><button id="next">Next</button></div>
+      </div>
+      <div class="legend"><span><i style="background:var(--sys)"></i>system</span><span><i style="background:var(--user)"></i>user</span><span><i style="background:var(--asst)"></i>assistant</span><span><i style="background:var(--tool)"></i>tool call and result</span><span><i style="background:var(--bad)"></i>error or cut-off</span></div>
+    </div>
+    <aside id="panel" aria-live="polite"></aside>
+  </div>
+</div>
+
+<div class="band">
+  <h2>Zoom-in points</h2>
+  <p class="lede">Each row is one place a lesson can open from the diagram. "In the repo" links to the code that already does it; rows marked gap need a demo or a small feature in the harness first.</p>
+  <div class="scroll" style="margin-top:14px"><table class="stack"><thead><tr><th>#</th><th>Zoom-in</th><th>Opens from</th><th>What students see</th><th>In the repo</th></tr></thead><tbody id="ztab"></tbody></table></div>
+</div>
+
+<div class="band">
+  <h2>How we would build it</h2>
+  <p class="lede">The main recommendation: the explorer replays real traces recorded from the harness, instead of hand-written examples, so what students see is exactly what the code sent and received.</p>
+  <div class="cols" id="plan"></div>
+  <p class="note" style="margin-top:16px">This page is a mockup. Scenario messages are short illustrative samples, not a recorded run.</p>
+</div>
+
+<script>
+{
+const REPO='https://github.com/yuzislav/minimal-valuable-harness/blob/main/';
+const C={system:'var(--sys)',user:'var(--user)',assistant:'var(--asst)',tool:'var(--tool)',bad:'var(--bad)',llm:'var(--llm)'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const code=p=>`<a href="${REPO}${p}" target="_blank" rel="noopener"><code>${esc(p.replace('src/harness/',''))}</code></a>`;
+
+const ZOOM=[
+ {n:1,name:'Anatomy of one request',at:['request','llm','messages','system'],see:'The exact payload of one API call: a system prompt plus messages[] with roles. The model keeps nothing between calls; the history is resent every time.',code:['src/harness/types/index.ts','src/harness/providers/GeminiProvider.ts']},
+ {n:2,name:'How tools are described',at:['system','sys-tools'],see:'The {available_tools} placeholder filled with names, descriptions and parameter schemas, in XML or JSON format.',code:['src/harness/utils/promptBuilder.ts','src/harness/prompts/systemPrompt.xml.md']},
+ {n:3,name:'Tool selection',at:['sys-tools','tools'],see:'Why the model picks one tool over another, what happens when it invents one ("Tool not found"), and how too many tools blur the choice.',code:['src/harness/core/Agent.ts','src/evals/cases/tools.eval.ts']},
+ {n:4,name:'Stop reasons',at:['stop','end','max'],see:'Native APIs return stop_reason (tool_use, end_turn, max_tokens). This harness instead parses the reply text: tool calls found means loop, none means done.',code:['src/harness/core/Agent.ts','src/harness/providers/OpenAiProvider.ts']},
+ {n:5,name:'Output format enforcement',at:['stop','sys-format'],see:'Format rules and examples in the prompt, a parser that extracts <tool_call> blocks, and schema validation of the arguments.',code:['src/harness/parsers/OutputParser.ts','src/harness/parsers/JsonOutputParser.ts','src/harness/utils/zodSchema.ts']},
+ {n:6,name:'Self-correction loop',at:['tools','stop'],see:'A bad call or failing tool becomes a new user message with the error; the model reads it and retries.',code:['src/harness/core/Agent.ts']},
+ {n:7,name:'Loop guards',at:['loop','tools'],see:'Max iterations, rate limiting, tool output truncation, and rolling the history back when the provider fails.',code:['src/harness/core/Agent.ts','src/harness/utils/truncate.ts']},
+ {n:8,name:'Skills',at:['sys-skills','tools'],see:'Progressive disclosure: only a one-line index sits in the system prompt; the full skill enters the history when the model calls read_skill.',code:['src/harness/skills/index.ts','skills/joke.md','src/evals/cases/skills.eval.ts']},
+ {n:9,name:'MCP tool injection',at:['mcp','sys-tools','tools'],see:'An MCP server is started, its tools are listed and merged with the local ones, so in the prompt they look like any other tool.',code:['src/harness/mcp/index.ts','src/harness/mcp/MCPLoader.ts','mcp.json']},
+ {n:10,name:'State across turns',at:['messages','user'],see:'The history is the agent\'s only memory: watch it grow per turn and per tool call, and get restored after a failure.',code:['src/harness/memory/ConversationMemory.ts']},
+ {n:11,name:'Context budget and trimming',at:['messages','budget'],see:'The window shared by system prompt and history, and what cut_middle and drop_oldest remove when it fills up.',code:['src/harness/memory/CutMiddleStrategy.ts','src/harness/memory/DropOldestStrategy.ts','src/harness/memory/trimming.ts']},
+ {n:12,name:'Context dilution',at:['messages','budget'],see:'The same question asked with a clean history and with a long noisy one, side by side, and the answer getting worse.',code:[],gap:'needs a demo scenario'},
+ {n:13,name:'Context poisoning',at:['tools','messages'],see:'A wrong fact or an injected instruction in a tool result stays in the history and steers every later answer.',code:[],gap:'needs a demo scenario'},
+ {n:14,name:'Summarisation',at:['messages','budget'],see:'Old turns replaced by a model-written summary, compared with trimming, and what gets lost in the summary.',code:[],gap:'not in the harness yet'},
+ {n:15,name:'Keeping key facts (Persistent Case Facts Block)',at:['messages','system','facts'],see:'Ids, states and numbers that disappear after trimming or summary, and fixes such as a pinned state block re-sent every call.',code:[],gap:'not in the harness yet'}
+];
+
+const INFO={
+ user:{k:'Outside the loop',t:'User',p:'Starts a task by adding a user message. Everything after that, until the final answer, happens without the user.'},
+ system:{k:'Input to every call',t:'System prompt',p:'Who the agent is, which tools and skills exist, and the exact format for calling a tool. Built once per run from a template and sent with every single request.'},
+ 'sys-tools':{k:'Inside the system prompt',t:'Tool list',p:'Each tool is described by name, description and parameters. The local tools and the MCP server\'s tools are merged into one list, so the model cannot tell them apart.'},
+ 'sys-skills':{k:'Inside the system prompt',t:'Skills index',p:'Only the name and one-line description of each skill. The full text is loaded later, on demand, through the read_skill tool.'},
+ 'sys-format':{k:'Inside the system prompt',t:'Tool-call format',p:'Rules and worked examples showing how to write a tool call as text. This harness asks for <tool_call> XML (or JSON) and parses it itself.'},
+ messages:{k:'Input to every call',t:'Messages',p:'The conversation so far, as a list of role-tagged messages. It is the agent\'s whole memory: the model is stateless and sees only what is in this list right now. Click a message to read it.'},
+ budget:{k:'Inside the history',t:'Context budget',p:'System prompt and history share a fixed window (16,000 characters by default here). When it fills up, a trimming strategy removes old messages.'},
+ request:{k:'Input to every call',t:'Request body',p:'System prompt and messages are not sent separately: each model call is one HTTP request whose JSON body carries both, plus the tool definitions on native APIs. The body below is built from the current history.'},
+ llm:{k:'The model',t:'LLM call',p:'One request in, one reply out. It does not run tools or remember anything. It only predicts the next message from the system prompt and the messages it was given.'},
+ stop:{k:'Decision',t:'Why did it stop?',p:'Native APIs report stop_reason. tool_use: it wants a tool. end_turn: it is done. max_tokens: it ran out of output space. This harness decides by parsing the text instead: tool calls found means loop, none means done.'},
+ end:{k:'Exit',t:'end_turn',p:'No tool calls in the reply, so the reply is the final answer. It is shown to the user and stays in the history for the next turn.'},
+ max:{k:'Exit',t:'max_tokens',p:'The reply hit the output limit and was cut off mid-way. In this harness the Gemini and OpenAI providers throw, the agent restores the history from before the question, and the user gets only an error string; the partial text is lost. The local provider does not check the finish reason at all, so a cut-off reply is passed on as if it were a complete answer, and a half-written <tool_call> is not recognised as a call. Common fixes with a native API: show the partial text marked as cut off, send it back as the start of an assistant message so the model continues, or retry with a higher max_tokens.'},
+ tools:{k:'The harness',t:'Tool runner',p:'The harness, not the model, runs tools: it looks the tool up, validates the arguments against the schema, executes it, truncates long output and writes the result back as a new message.'},
+ mcp:{k:'External',t:'MCP server',p:'A separate process (here shop-analytics, from mcp.json). At start-up the harness lists its tools; at run time it forwards calls to it over stdio.'},
+ facts:{k:'Mitigation',t:'Persistent Case Facts Block',p:'A small structured block of the facts the task depends on (ids, amounts, card, status). The harness extracts them from tool results and keeps them in its own state, not in the history. On every call it appends the block as the last content block of the final user message, without saving it. Two wins: trimming never touches it, and the prompt cache survives, because tools, system and history stay an unchanged prefix (cache_control sits on the block just before the facts) and only this small tail is new each call. Putting it in the system prompt instead would invalidate the cached system and history every time a fact changed. Not in the harness yet: it needs a facts map on the Agent and a step that appends it when building the request.'},
+ loop:{k:'Guard',t:'Iteration counter',p:'Each trip around the loop costs one model call. The harness stops after maxIterations (5 by default) so a confused model cannot loop forever.'}
+};
+
+const SYS='You are a helpful AI assistant...\nAVAILABLE SKILLS: joke_skill, morning_routine\nAVAILABLE TOOLS: weather, curl, exec, read_skill, (MCP) shop tools\nTo call a tool you MUST output <tool_call>...';
+const SC={
+ chat:[
+  {t:'The user says hello',p:'A user message joins the empty history.',w:['p-user'],hl:['user','messages'],add:['user','Hi! My name is Anton. What is an LLM, in one sentence?']},
+  {t:'Send everything to the model',p:'One request: the system prompt plus the history, which is just this one message.',w:['p-req'],hl:['request','llm']},
+  {t:'The model answers',p:'No tool call in the reply, so stop_reason is end_turn. The loop runs zero times: one call in, one answer out. The reply is saved to the history.',w:['p-out','p-end','p-save'],hl:['llm','stop','end'],stop:'end',add:['assistant','Hi Anton! An LLM is a model that predicts the next words of a text, trained on huge amounts of writing.']},
+  {t:'A follow-up question',p:'The second user message is appended after the first exchange.',w:['p-user'],hl:['user','messages'],add:['user','What is my name?']},
+  {t:'Send everything again',p:'The model remembers nothing between calls, so the harness resends the whole history: three messages now.',w:['p-req'],hl:['request','llm','messages']},
+  {t:'It "remembers"',p:'The model knows the name only because the first message is in this request. Clear the history and it would not. That is all chat memory is.',w:['p-out','p-end','p-save'],hl:['llm','stop','end'],stop:'end',add:['assistant','Your name is Anton.']}
+ ],
+ tool:[
+  {t:'The user asks',p:'A new user message joins the history.',w:['p-user'],hl:['user','messages'],add:['user','Will it rain in Lisbon tomorrow?']},
+  {t:'Send everything to the model',p:'System prompt and the full history go out as one request.',w:['p-req'],hl:['request','llm']},
+  {t:'The model asks for a tool',p:'Its reply contains a tool call, so stop_reason is tool_use. The reply itself is saved to the history.',w:['p-out','p-save'],hl:['llm','stop'],stop:'tool',add:['assistant','<tool_call><name>weather</name>\n<arguments><cityName>Lisbon</cityName><forecastDays>1</forecastDays></arguments></tool_call>']},
+  {t:'The harness runs the tool',p:'Not the model: the harness looks up weather, checks the arguments and calls it.',w:['p-tool'],hl:['tools'],stop:'tool'},
+  {t:'The result goes back as a message',p:'Tool output is appended to the history. One loop done.',w:['p-back'],hl:['tools','messages','loop'],iter:1,add:['tool','Tool execution results:\nTool: weather\nResult: Lisbon, tomorrow: 17°C, rain 80%']},
+  {t:'Send everything again',p:'Same system prompt, longer history. The model sees its own tool call and the result.',w:['p-req'],hl:['request','llm'],iter:1},
+  {t:'The model answers',p:'No tool call this time: stop_reason is end_turn, the loop exits and the user gets the answer.',w:['p-out','p-end','p-save'],hl:['llm','stop','end'],stop:'end',iter:1,add:['assistant','Yes. Lisbon tomorrow is 17°C with an 80% chance of rain, so take an umbrella.']}
+ ],
+ fix:[
+  {t:'The user asks',p:'A new user message joins the history.',w:['p-user'],hl:['user','messages'],add:['user','Will it rain in Lisbon tomorrow?']},
+  {t:'Send everything to the model',p:'System prompt and history go out as one request.',w:['p-req'],hl:['request','llm']},
+  {t:'A malformed tool call',p:'The model writes <tool> instead of <tool_call>. The parser rejects it.',w:['p-out','p-save'],hl:['llm','stop'],stop:'bad',add:['assistant','<tool><name>weather</name><city>Lisbon</city></tool>']},
+  {t:'The error is fed back',p:'The harness does not crash: it writes the validation error into the history as a user message.',w:['p-tool','p-back'],hl:['stop','tools','messages','loop'],stop:'bad',iter:1,add:['tool','Validation Errors in your tool calls:\nInvalid tool call tag. Use <tool_call> instead of <tool> or <call>.\nPlease correct these errors and try again.']},
+  {t:'Try again',p:'The model now sees its mistake and the rule it broke.',w:['p-req'],hl:['request','llm'],iter:1},
+  {t:'A corrected call',p:'Right tag, right argument names. This time it parses.',w:['p-out','p-save'],hl:['llm','stop'],stop:'tool',iter:1,add:['assistant','<tool_call><name>weather</name>\n<arguments><cityName>Lisbon</cityName></arguments></tool_call>']},
+  {t:'Run it and feed it back',p:'The tool runs and its result joins the history.',w:['p-tool','p-back'],hl:['tools','messages','loop'],stop:'tool',iter:2,add:['tool','Tool execution results:\nTool: weather\nResult: Lisbon, tomorrow: 17°C, rain 80%']},
+  {t:'Answer',p:'Two loops, one of them spent on fixing the format.',w:['p-req','p-out','p-end'],hl:['llm','stop','end'],stop:'end',iter:2,add:['assistant','Yes, an 80% chance of rain tomorrow in Lisbon.']}
+ ],
+ over:[
+  {t:'Task 1: look up an order',p:'The key facts we will need later (amount, card) are not in this message. They will arrive in a tool result.',w:['p-user'],hl:['user','messages'],add:['user','Look up order #A-4471 for customer C-88.']},
+  {t:'The model calls a tool',p:'System prompt (about 2,400 chars) plus history go out; the model asks for order_lookup, an MCP tool.',w:['p-req','p-out','p-save'],hl:['request','llm','stop'],stop:'tool',add:['assistant','<tool_call><name>order_lookup</name>\n<arguments><order_id>A-4471</order_id></arguments></tool_call>']},
+  {t:'A big tool result',p:'The raw order JSON is about 9,000 chars. The harness caps each result at 4,000 (a quarter of the window) and adds a truncation marker.',w:['p-tool','p-back'],hl:['tools','messages','budget','loop'],stop:'tool',iter:1,add:['tool','Tool execution results:\nTool: order_lookup\nResult: {"order_id":"A-4471","total":"€129.90","card":"•••• 5521","items":[ ...400 lines... ]} ...[truncated 5,012 chars]',4000]},
+  {t:'Answer to task 1',p:'The reply does not restate the amount or the card number. They now live only in the tool result above.',w:['p-req','p-out','p-end','p-save'],hl:['llm','stop','end'],stop:'end',iter:1,add:['assistant','Found it: 3 items, paid by card. Anything else?']},
+  {t:'Task 2: refund it',p:'A new task starts. The loop counter resets; the history does not.',w:['p-user'],hl:['user','messages'],add:['user','Refund it. Check the shipping and returns logs first.']},
+  {t:'Two tools at once',p:'The model writes two <tool_call> blocks; the harness runs them in parallel and returns both results in one message.',w:['p-req','p-out','p-tool','p-back'],hl:['llm','tools','messages','budget'],stop:'tool',iter:1,add:['tool','Tool execution results:\nTool: shipping_log\nResult: [ ...events... ]\nTool: returns_log\nResult: [ ...events... ]',8000]},
+  {t:'One more lookup',p:'Another 4,000-char result. History plus system prompt now go past the 16,000-char window.',w:['p-req','p-out','p-tool','p-back'],hl:['llm','tools','messages','budget'],stop:'tool',iter:2,add:['tool','Tool execution results:\nTool: customer_profile\nResult: {"customer_id":"C-88", ...}',4000]},
+  {t:'Trimming kicks in',p:'cut_middle first shortens the 8,000-char result of the current task to half the budget, then drops task 1\'s tool call and its result. The order total and card number were in that result.',w:[],hl:['messages','budget'],drop:[1,2],shrink:[3,6800],trim:'trimmed: 2 dropped, 1 shortened',iter:2},
+  {t:'A confident wrong answer',p:'The facts are gone from the context, so the model fills the gap with plausible numbers: €119.90 and card 5512 instead of €129.90 and 5521. Sometimes it would call order_lookup again; nothing guarantees it. This is why key facts need pinning (zoom-in 15).',w:['p-req','p-out','p-end','p-save'],hl:['llm','stop','end'],stop:'end',iter:2,add:['assistant','Done: refunded €119.90 to card ending 5512.']}
+ ],
+
+ cut:[
+  {t:'The user asks for a lot',p:'A request whose answer is longer than the output limit.',w:['p-user'],hl:['user','messages'],add:['user','Write a 5,000-word history of Lisbon.']},
+  {t:'Send everything to the model',p:'System prompt and history go out as one request.',w:['p-req'],hl:['request','llm']},
+  {t:'Cut off: max_tokens',p:'The model hits its output limit mid-sentence. The Gemini and OpenAI providers treat any finish reason other than a normal stop as a failure and throw.',w:['p-out','p-max'],hl:['llm','stop','max'],stop:'max'},
+  {t:'What the user sees',p:'Only an error string: "Error communicating with the LLM provider: Model did not finish successfully. Finish reason: MAX_TOKENS". The partial answer is thrown away and the history is rolled back to before the question, so the agent does not remember it was asked.',w:['p-cut'],hl:['max','end','messages'],stop:'max',reset:true}
+ ]
+};
+
+SC.facts=(()=>{const o=SC.over.map(x=>({...x}));
+ o[0]={...o[0],p:'The same task as the overload scenario, but this harness keeps a Persistent Case Facts Block.'};
+ o.splice(3,0,{t:'Pin the case facts',p:'As the order_lookup result arrives, the harness copies the facts the task depends on (order, customer, total, card, status) into the case facts block, held by the harness outside the history. From now on every request gets it appended at the very end, after the cache breakpoint, instead of in the system prompt, so the cached prefix never changes.',w:[],hl:['facts','tools'],facts:true,stop:'tool',iter:1});
+ o[8]={...o[8],p:'Trimming runs exactly as before and still drops task 1\'s tool result. The case facts block is not part of the stored history, so the trimmer never touches it. (Trimming itself does break the cache from the cut onwards.)',hl:['messages','budget','facts']};
+ o[9]={...o[9],t:'A correct answer',p:'The tool result is gone, but the facts block is in every request, so the model reads €129.90 and card 5521 straight from it. The cost: about 150 extra uncached characters on every call, while everything before it stays cached.',hl:['llm','stop','end','facts'],add:['assistant','Done: refunded €129.90 to card ending 5521 (order #A-4471).']};
+ return o})();
+const FACTS=['order    A-4471','customer C-88','total    €129.90','card     •••• 5521','status   paid'];
+const S={fmt:'native',deep:false,sc:'chat',step:0,sel:null,timer:null,msgs:[]};
+const svg=document.getElementById('dia');
+const deepWrap=document.querySelector('.stage');
+
+const box=(id,x,y,w,h,inner,extra='')=>`<g class="node" data-id="${id}" tabindex="0" role="button" aria-label="${esc(INFO[id]?INFO[id].t:id)}" ${extra}><rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/>${inner}</g>`;
+const tx=(x,y,s,cls='t1',a='start')=>`<text x="${x}" y="${y}" class="${cls}" text-anchor="${a}">${esc(s)}</text>`;
+const W={
+ 'p-user':'M118,440 L160,440','p-req':'M422,290 L490,290',
+ 'p-out':'M630,290 L692,290','p-end':'M740,242 L740,100 L830,100','p-max':'M788,290 L830,290','p-cut':'M905,250 L905,142',
+ 'p-tool':'M740,338 L740,465','p-back':'M660,520 L410,520','p-mcp':'M830,520 L860,520','p-save':'M560,345 C560,420 470,430 410,430'
+};
+
+function draw(){
+ const st=SC[S.sc][S.step-1]||{};
+ const on=new Set(st.hl||[]),wires=new Set(st.w||[]);
+ const stopCol=st.stop==='tool'?C.tool:st.stop==='end'?C.user:st.stop==='max'||st.stop==='bad'?C.bad:C.llm;
+ const hl=(id,col)=>`${on.has(id)?'on':''} ${S.sel===id?'sel':''}" style="--hl:${col}`;
+ let s=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--mute)"/></marker></defs>`;
+ s+=`<g class="node ${hl('request',C.llm)}" data-id="request" tabindex="0" role="button" aria-label="Request body"><rect class="box" x="146" y="-26" width="278" height="616" rx="14" style="fill:color-mix(in srgb,var(--llm) 4%,var(--bg));stroke-dasharray:7 5"/><text x="160" y="-6" class="mono" style="fill:var(--llm);font-size:13px;font-weight:500">{ one JSON request body }</text></g>`;
+ for(const [id,d] of Object.entries(W)){
+  const col=id==='p-end'||id==='p-user'?C.user:id==='p-max'||id==='p-cut'?C.bad:['p-tool','p-back','p-mcp'].includes(id)?(st.stop==='bad'?C.bad:C.tool):id==='p-save'?C.assistant:C.llm;
+  const det=['p-save','p-mcp'].includes(id)?' d':'';
+  s+=`<path id="${id}" class="wire${wires.has(id)?' on':''}${det}" d="${d}" style="--hl:${col}" marker-end="url(#ar)" ${id==='p-save'?'stroke-dasharray="5 5"':''}/>`;
+ }
+ // user
+ s+=`<g class="node ${hl('user',C.user)}" data-id="user" tabindex="0" role="button" aria-label="User"><rect class="box" x="14" y="405" width="104" height="70" rx="35" style="fill:color-mix(in srgb,var(--user) 13%,var(--bg));stroke:var(--user)"/><text x="66" y="445" class="t1" text-anchor="middle" style="fill:var(--user)">User</text></g>`;
+ // system prompt
+ s+=box('system',160,25,250,212,tx(176,54,'System prompt')+`<text x="396" y="54" class="mono" text-anchor="end" style="fill:var(--llm)">"system"</text>`+tx(176,74,'sent with every call','t2')+
+  `<g class="o">${tx(176,124,'Who the agent is,','t2')}${tx(176,144,'which tools and skills exist,','t2')}${tx(176,164,'how to call a tool.','t2')}</g>`).replace('class="node"',`class="node ${hl('system',C.system)}"`);
+ s+=`<g class="d">`+['sys-tools|Tools: weather, curl, exec, read_skill','sys-skills|Skills: joke_skill, morning_routine','sys-format|Format: <tool_call> XML + examples'].map((r,i)=>{const[id,l]=r.split('|');return `<g class="node ${S.sel===id?'sel':''}" data-id="${id}" tabindex="0" role="button" aria-label="${esc(INFO[id].t)}"><rect class="box" x="174" y="${88+i*40}" width="222" height="32" rx="6"/>${tx(184,109+i*40,l,'t2')}</g>`}).join('')+
+  `<text x="184" y="226" class="t2" style="font-size:11px;fill:var(--tool)">+ MCP tools merged into this list</text></g>`;
+ // messages
+ const mh=S.msgs.length;
+ let rows='';const maxRows=S.facts?4:6,shown=S.msgs.slice(-maxRows);
+ shown.forEach((m,i)=>{const y=318+i*34,col=C[m[0]]||C.user,idx=mh-shown.length+i;
+  const role=m[0]==='tool'?'user · tool result':m[0];
+  rows+=`<g class="node" data-msg="${idx}" tabindex="0" role="button" aria-label="${esc(role)} message"><rect x="174" y="${y}" width="222" height="28" rx="5" fill="color-mix(in srgb,${col} 13%,var(--bg))" stroke="${col}" stroke-width="1"/><rect x="174" y="${y}" width="5" height="28" rx="2" fill="${col}"/><text x="186" y="${y+18}" class="lab" style="fill:${col}">${esc(role)}</text><text x="${m[0]==='tool'?296:262}" y="${y+18}" class="mono" style="fill:var(--ink)">${esc(m[1].replace(/\n/g,' ').slice(0,(m[0]==='tool'?11:19)-(m[2]?5:0)))}…</text>${m[2]?`<text x="390" y="${y+18}" class="lab" text-anchor="end" style="fill:${col}">${(m[2]/1000).toFixed(1)}k</text>`:''}</g>`;});
+ if(S.trim) rows=`<text x="186" y="297" class="lab" style="fill:var(--bad)">✂ ${esc(S.trim)}</text>`+rows;
+ if(mh>maxRows) rows=tx(186,S.trim?313:312,`+ ${mh-maxRows} earlier`,'t2')+rows;
+ if(!mh) rows=tx(285,400,S.step?'rolled back: question removed':'empty: press Play','t2','middle');
+ const used=2400+(S.facts?150:0)+S.msgs.reduce((a,m)=>a+(m[2]||m[1].length),0),pct=Math.min(1,used/16000);
+ s+=`<g class="node ${hl('messages',C.user)}" data-id="messages" tabindex="0" role="button" aria-label="Messages"><rect class="box" x="160" y="250" width="250" height="330" rx="10"/>${tx(176,280,'Messages')}${`<text x="396" y="280" class="mono" text-anchor="end" style="fill:var(--llm)">"messages": [${mh}]</text>`}</g>${rows}`;
+ if(S.facts)s+=`<line x1="168" y1="453" x2="402" y2="453" stroke="var(--llm)" stroke-width="2" stroke-dasharray="4 3"/><g class="node ${hl('facts',C.system)}" data-id="facts" tabindex="0" role="button" aria-label="Case facts"><rect class="box" x="174" y="460" width="222" height="62" rx="6" style="stroke:var(--sys);stroke-width:2;stroke-dasharray:5 3"/><text x="184" y="478" class="lab">Case facts</text><text x="386" y="478" class="mono" text-anchor="end" style="fill:var(--llm);font-size:10.5px">▲ cached above</text><text x="184" y="496" class="mono" style="font-size:11px">A-4471 · C-88 · €129.90</text><text x="184" y="513" class="mono" style="font-size:11px">card •••• 5521 · paid</text><text x="386" y="513" class="t2" text-anchor="end" style="font-size:10.5px">not saved</text></g>`;
+ s+=`<g class="node ${hl('budget',used>16000?C.bad:C.llm)}" data-id="budget" tabindex="0" role="button" aria-label="Context budget"><rect class="box" x="174" y="530" width="222" height="40" rx="6"/><rect x="182" y="552" width="206" height="8" rx="4" fill="var(--line)"/><rect x="182" y="552" width="${206*pct}" height="8" rx="4" fill="${pct>.8?C.bad:C.llm}"/>${tx(182,546,`context ≈ ${used.toLocaleString()} / 16,000 chars${used>16000?': over!':''}`,'t2')}</g>`;
+ // llm
+ s+=`<g class="node ${hl('llm',C.llm)}" data-id="llm" tabindex="0" role="button" aria-label="LLM call"><rect class="box" x="490" y="235" width="140" height="110" rx="14"/><rect x="490" y="235" width="140" height="110" rx="14" fill="var(--llm)" opacity="${on.has('llm')?.16:.07}"/>${tx(560,284,'LLM','t1','middle')}${tx(560,306,'stateless','t2','middle')}</g>`;
+ s+=`<text x="456" y="280" class="lab" text-anchor="middle" style="fill:var(--llm)">POST</text><text x="560" y="218" class="t2 d" text-anchor="middle">same body shape every call</text>`;
+ // stop diamond
+ s+=`<g class="node ${hl('stop',stopCol)}" data-id="stop" tabindex="0" role="button" aria-label="Stop reason"><path class="box" d="M740,242 L788,290 L740,338 L692,290Z"/>${tx(740,288,'stop_','lab','middle')}${tx(740,304,'reason','lab','middle')}</g>`;
+ s+=`<text x="740" y="362" class="t2 d" text-anchor="middle" style="font-size:11px">parser: &lt;tool_call&gt; found?</text>`;
+ s+=`<text x="913" y="200" class="lab" style="fill:var(--bad)">error text</text><text x="752" y="170" class="lab" style="fill:var(--user)">end_turn</text><text x="796" y="242" class="lab" style="fill:var(--bad)">max_tokens</text><text x="752" y="420" class="lab" style="fill:var(--tool)">tool_use</text>`;
+ // exits
+ s+=box('end',830,60,150,80,tx(905,96,'Reply','t1','middle')+tx(905,118,'shown to the user','t2','middle')).replace('class="node"',`class="node ${hl('end',C.user)}"`);
+ s+=box('max',830,250,150,80,tx(905,286,'Cut off','t1','middle')+tx(905,308,'output limit hit','t2','middle')).replace('class="node"',`class="node ${hl('max',C.bad)}"`);
+ // tools
+ s+=box('tools',660,465,170,110,tx(745,494,'Tool runner','t1','middle')+`<g class="o">${tx(745,516,'the harness runs it,','t2','middle')}${tx(745,536,'not the model','t2','middle')}</g><g class="d">${tx(745,516,'find → validate → run','t2','middle')}${tx(745,536,'→ truncate → append','t2','middle')}</g>`).replace('class="node"',`class="node ${hl('tools',st.stop==='bad'?C.bad:C.tool)}"`);
+ s+=`<g class="d">`+box('mcp',860,480,120,80,tx(920,512,'MCP server','lab','middle')+tx(920,532,'shop-analytics','t2','middle')).replace('class="node"',`class="node ${S.sel==='mcp'?'sel':''}"`)+`</g>`;
+ s+=`<text x="535" y="508" class="lab" text-anchor="middle" style="fill:${st.stop==='bad'?C.bad:C.tool}">${st.stop==='bad'?'error':'tool_result'} → new message</text>`;
+ s+=`<g class="node ${hl('loop',C.tool)}" data-id="loop" tabindex="0" role="button" aria-label="Iteration counter"><rect class="box" x="470" y="538" width="130" height="34" rx="17"/>${tx(535,560,`loop ${st.iter||0} of 5`,'lab','middle')}</g>`;
+ s+=`<text x="452" y="452" class="t2 d" style="font-size:11px">reply saved</text>`;
+ s+=`<circle id="tok" r="8" fill="var(--llm)" opacity="0"/>`;
+ svg.innerHTML=s;svg.classList.toggle('dimtools',S.sc==='chat');
+}
+
+function animate(ids,col){
+ const tok=document.getElementById('tok');
+ if(!tok||!ids||!ids.length||matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+ const paths=ids.map(i=>document.getElementById(i)).filter(p=>p&&getComputedStyle(p).display!=='none');
+ if(!paths.length) return;
+ const clones=paths.map(()=>{const c=tok.cloneNode();c.removeAttribute('id');c.setAttribute('opacity',1);c.setAttribute('fill',col);svg.appendChild(c);return c});
+ const t0=performance.now(),dur=850;
+ const f=now=>{const k=Math.min(1,(now-t0)/dur);paths.forEach((p,i)=>{const L=p.getTotalLength(),pt=p.getPointAtLength(L*k);clones[i].setAttribute('cx',pt.x);clones[i].setAttribute('cy',pt.y)});if(k<1)requestAnimationFrame(f);else clones.forEach(c=>c.remove())};
+ requestAnimationFrame(f);
+}
+
+function go(n,anim){
+ const steps=SC[S.sc];
+ S.step=Math.max(0,Math.min(steps.length,n));
+ S.msgs=[];S.trim=null;S.facts=false;for(const x of steps.slice(0,S.step)){if(x.facts)S.facts=true;if(x.reset)S.msgs=[];if(x.drop)S.msgs.splice(x.drop[0],x.drop[1]);if(x.shrink)S.msgs[x.shrink[0]]=[S.msgs[x.shrink[0]][0],S.msgs[x.shrink[0]][1],x.shrink[1]];if(x.trim)S.trim=x.trim;if(x.add)S.msgs.push(x.add)}
+ draw();
+ if(S.sel==='request')show('request');
+ const st=steps[S.step-1];
+ document.getElementById('stepN').textContent=`${S.step} / ${steps.length}`;
+ document.getElementById('stepT').textContent=st?st.t:'Ready';
+ document.getElementById('stepP').textContent=st?st.p:'The system prompt is loaded and the history is empty. Press Play or Next.';
+ if(anim&&st){const c=st.stop==='bad'||st.stop==='max'?C.bad:st.add&&st.add[0]==='tool'?C.tool:st.add&&st.add[0]==='user'?C.user:C.llm;animate(st.w,c)}
+}
+
+function stop(){clearInterval(S.timer);S.timer=null;document.getElementById('play').textContent='Play'}
+function play(){
+ if(S.timer){stop();return}
+ if(S.step>=SC[S.sc].length) go(0);
+ document.getElementById('play').textContent='Pause';
+ go(S.step+1,true);
+ S.timer=setInterval(()=>{if(S.step>=SC[S.sc].length){stop();return}go(S.step+1,true)},2200);
+}
+
+function toNative(){let last=null;return S.msgs.map((m,i)=>{
+ if(m[0]==='assistant'){const c=m[1].match(/<tool_call>[\s\S]*?<name>([\s\S]*?)<\/name>[\s\S]*?<arguments>([\s\S]*?)<\/arguments>/);
+  if(c){const input={};for(const a of c[2].matchAll(/<(\w+)>([^<]*)<\/\1>/g))input[a[1]]=isNaN(+a[2])?a[2]:+a[2];last='toolu_0'+(i+1);return{role:'assistant',content:[{type:'tool_use',id:last,name:c[1].trim(),input}]}}
+  return{role:'assistant',content:[{type:'text',text:m[1]}]}}
+ if(m[0]==='tool'){const r=m[1].split('Result: ')[1];if(r&&last)return{role:'user',content:[{type:'tool_result',tool_use_id:last,content:r}]};return{role:'user',content:[{type:'text',text:m[1]}]}}
+ return{role:'user',content:m[1]}})}
+function reqHtml(){
+ const steps=SC[S.sc],st=steps[S.step-1],nat=S.fmt==='native';
+ const calls=steps.slice(0,S.step).filter(x=>x.w&&x.w.includes('p-req')).length;
+ const justSent=st&&st.w&&st.w.includes('p-req');
+ const head=!S.step?'Nothing sent yet. This is what call 1 would carry.':justSent?`This body was just sent: model call ${calls}.`:`Body of the next model call (call ${calls+1}). Highlighted: added in this step.`;
+ let msgs=nat?toNative():S.msgs.map(m=>({role:m[0]==='tool'?'user':m[0],content:m[1]}));
+ const newIdx=st&&st.add?S.msgs.length-1:-1;
+ const ind=(t,n)=>t.split('\n').map(l=>' '.repeat(n)+l).join('\n');
+ const top0=nat?{model:'claude-…',max_tokens:1024,system:SYS.split('\n')[0]+' …',tools:[{name:'weather',description:'Get the forecast for a city',input_schema:{type:'object',properties:{cityName:{type:'string'},forecastDays:{type:'number'}}}},'… curl, exec, read_skill, MCP tools']}:{system:SYS.split('\n')[0]+' … (tool list and <tool_call> rules are inside this text)'};
+ const top={...top0};
+ if(S.facts){const FT='<case_facts> order_id: A-4471 | customer: C-88 | total: €129.90 | card: •••• 5521 | status: paid </case_facts>';let u=-1;msgs.forEach((m,i)=>{if(m.role==='user')u=i});
+  if(u>=0){const m=JSON.parse(JSON.stringify(msgs[u]));
+   if(nat){let c=typeof m.content==='string'?[{type:'text',text:m.content}]:m.content;c[c.length-1].cache_control={type:'ephemeral'};c.push({type:'text',text:FT});m.content=c}
+   else m.content+='\n\n'+FT;
+   msgs[u]=m}}
+ let body='{\n'+Object.entries(top).map(([k,v])=>ind(`"${k}": `+JSON.stringify(v,null,2),2).replace(/^ {2}/,'  ')).map(esc).join(',\n')+',\n  "messages": [';
+ body+=msgs.length?'\n'+msgs.map((m,i)=>{const t=esc(ind(JSON.stringify(m,null,2),4));const col=C[S.msgs[i][0]]||C.user;return i===newIdx?`<span class="newm" style="--c:${col}">${t}</span>`:t}).join(',\n')+'\n  ':'';
+ body+=']\n}';
+ return `<div class="seg" role="group" aria-label="Request format" style="margin:4px 0 8px"><button data-fmt="native" aria-pressed="${nat}">Native API</button><button data-fmt="harness" aria-pressed="${!nat}">This harness</button></div><p class="note" style="margin:0">${esc(head)}</p><pre id="reqpre" style="max-height:420px">${body}</pre><p class="note">${nat?'Native tool calling (Anthropic Messages API shape): tools are a separate field, the model replies with a tool_use block, and the result goes back as a tool_result block that points at its id.':'This harness: tools and format rules live inside the system text, the model writes a <tool_call> as plain text, and the result comes back as a plain user message. Gemini receives it as systemInstruction plus contents, with assistant renamed to model.'}</p>`;
+}
+function show(id){
+ S.sel=id;const i=INFO[id];const z=ZOOM.filter(r=>r.at.includes(id));
+ document.getElementById('panel').innerHTML=`<div class="kind">${esc(i.k)}</div><h2>${esc(i.t)}</h2><p>${esc(i.p)}</p>`+
+  (id==='system'?`<pre>${esc(SYS)}</pre>`:'')+(id==='request'?reqHtml():'')+
+  (z.length?`<h3>Zoom in from here</h3><ul>${z.map(r=>`<li><span class="zchip ${r.gap?'gap':''}">${r.n}</span>${esc(r.name)}${r.gap?` <span class="note">(${esc(r.gap)})</span>`:''}</li>`).join('')}</ul>`:'')+
+  (z.some(r=>r.code.length)?`<h3>In the repo</h3><ul>${[...new Set(z.flatMap(r=>r.code))].map(p=>`<li>${code(p)}</li>`).join('')}</ul>`:'');
+ const rp=document.getElementById('reqpre');if(rp)requestAnimationFrame(()=>{rp.scrollTop=rp.scrollHeight});
+ [...document.querySelectorAll('#ztab tr')].forEach(tr=>tr.classList.toggle('pick',z.some(r=>String(r.n)===tr.dataset.n)));
+ draw();
+}
+function showMsg(idx){
+ const m=S.msgs[idx];if(!m)return;S.sel=null;
+ const role=m[0]==='tool'?'user (tool result)':m[0];
+ const why={user:'Written by the person. It starts the task.',assistant:'Written by the model. When it contains a tool call, the harness acts on it; either way it is kept so the model sees its own past moves.',tool:'Written by the harness, not the person. This harness sends tool results and errors back with role user; native APIs use a tool_result block for the same job.'}[m[0]];
+ document.getElementById('panel').innerHTML=`<div class="kind">Message ${idx+1} of ${S.msgs.length}</div><h2>role: ${esc(role)}</h2><p>${esc(why)}</p><pre>${esc(m[1])}</pre>`;
+ draw();
+}
+function intro(){
+ S.sel=null;
+ document.getElementById('panel').innerHTML=`<div class="kind">Inspector</div><h2>Click any box</h2><p>Each box opens its explanation, the zoom-in lessons that start there, and the code that implements it.</p><p>Switch to <b>Under the hood</b> to see what the overview hides: the parts of the system prompt, the context budget, the parser, the MCP server.</p><p class="note">Try the scenarios: a plain conversation with no tools, a normal tool call, a model fixing its own mistake, an answer cut off by max_tokens, a context so full that trimming throws away the facts the model needs, and the same overload fixed with a Persistent Case Facts Block.</p>`;
+}
+
+document.getElementById('panel').addEventListener('click',e=>{const b=e.target.closest('[data-fmt]');if(b){S.fmt=b.dataset.fmt;show('request')}});
+svg.addEventListener('click',e=>{const g=e.target.closest('[data-id],[data-msg]');if(!g)return;if(g.dataset.msg!==undefined)showMsg(+g.dataset.msg);else show(g.dataset.id)});
+svg.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const g=e.target.closest('[data-id],[data-msg]');if(g){e.preventDefault();g.dispatchEvent(new MouseEvent('click',{bubbles:true}))}}});
+const setLv=d=>{S.deep=d;deepWrap.classList.toggle('deep',d);document.getElementById('lvO').setAttribute('aria-pressed',!d);document.getElementById('lvD').setAttribute('aria-pressed',d)};
+document.getElementById('lvO').onclick=()=>setLv(false);
+document.getElementById('lvD').onclick=()=>setLv(true);
+document.getElementById('scen').onchange=e=>{stop();S.sc=e.target.value;go(0)};
+document.getElementById('next').onclick=()=>{stop();go(S.step+1,true)};
+document.getElementById('prev').onclick=()=>{stop();go(S.step-1)};
+document.getElementById('play').onclick=play;
+document.addEventListener('keydown',e=>{if(e.target.closest('select,button'))return;if(e.key==='ArrowRight'){stop();go(S.step+1,true)}if(e.key==='ArrowLeft'){stop();go(S.step-1)}});
+
+const where=id=>INFO[id]?INFO[id].t:id;
+document.getElementById('ztab').innerHTML=ZOOM.map(r=>`<tr data-n="${r.n}"><td data-l="#">${r.n}</td><td data-l="Zoom-in"><b>${esc(r.name)}</b></td><td data-l="Opens from">${r.at.map(where).map(esc).join(', ')}</td><td data-l="What students see">${esc(r.see)}</td><td data-l="In the repo">${r.code.length?r.code.map(code).join('<br>'):`<span class="zchip gap">${esc(r.gap)}</span>`}</td></tr>`).join('');
+
+const PLAN=[
+ ['1. Agree the overview','This page. Settle the boxes, the words on them and the default level of detail before anything else.'],
+ ['2. Record traces in the harness','Add a small onEvent hook to Agent.ts that emits each request, reply, parsed call, tool result and trim as JSON. Save traces from the existing evals.'],
+ ['3. Build the replay viewer','The diagram plus a step player driven by a trace file, and an inspector that shows the raw request for each step with role colours.'],
+ ['4. Zoom-ins for what exists','Rows 1 to 11: one recorded trace and one focused panel each, starting with request anatomy, self-correction, skills and MCP.'],
+ ['5. Fill the gaps','Rows 12 to 15: add a summarisation strategy and a pinned-facts block to the harness, then record before-and-after runs for dilution, poisoning and key facts.'],
+ ['6. Live mode, optional','Run the harness locally and stream its events to the page over a websocket, so a class can watch a real run as it happens.']
+];
+document.getElementById('plan').innerHTML=PLAN.map(p=>`<div class="ph"><h3>${esc(p[0])}</h3><p>${esc(p[1])}</p></div>`).join('');
+
+intro();go(0);
+}
+</script>
+</body>
+</html>
