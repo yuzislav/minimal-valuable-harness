@@ -35,7 +35,10 @@ button.pri{background:var(--llm);border-color:var(--llm);color:light-dark(#fff,#
 .seg button{border:0;border-radius:0}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;margin-top:20px}
-.stage{border:1px solid var(--line);border-radius:12px;overflow:hidden;align-self:start}
+.stage{border:1px solid var(--line);border-radius:12px;overflow:hidden;align-self:start;position:relative}
+#tip{position:absolute;z-index:5;max-width:380px;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--c,var(--llm));border-radius:8px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.15);font-size:13px}
+#tip b{display:block;color:var(--c,var(--llm));margin-bottom:4px}
+#tip pre{margin:0;border:0;padding:0;max-height:240px;overflow:hidden;background:none}
 .scroll{overflow-x:auto}
 svg#dia{display:block;width:100%;min-width:700px;height:auto;font-family:Inter,sans-serif}
 svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
@@ -113,7 +116,7 @@ tr.pick td{background:color-mix(in srgb,var(--llm) 8%,transparent)}
 
   <div class="main">
     <div class="stage">
-      <div class="scroll"><svg id="dia" viewBox="0 -22 1000 620" role="img" aria-label="Agentic loop diagram"></svg></div>
+      <div id="tip" hidden></div><div class="scroll"><svg id="dia" viewBox="0 -22 1000 620" role="img" aria-label="Agentic loop diagram"></svg></div>
       <div class="cap">
         <span class="n" id="stepN">0 / 0</span>
         <b id="stepT"></b>
@@ -418,6 +421,16 @@ function intro(){
 }
 
 document.getElementById('panel').addEventListener('click',e=>{const b=e.target.closest('[data-fmt]');if(b){S.fmt=b.dataset.fmt;show('request')}});
+{const tip=document.getElementById('tip'),stage=document.querySelector('.stage');
+ svg.addEventListener('mousemove',e=>{const g=e.target.closest('[data-msg]');const m=g&&S.msgs[+g.dataset.msg];
+  if(!m){tip.hidden=true;return}
+  const role=m[0]==='tool'?'user · tool result':m[0];tip.style.setProperty('--c',C[m[0]]||C.user);
+  const txt=m[1].length>700?m[1].slice(0,700)+'…':m[1];
+  tip.innerHTML=`<b>${esc(role)}${m[2]?` · ${m[2].toLocaleString()} chars`:''}</b><pre>${esc(txt)}</pre><div class="note" style="margin-top:4px">Click to open in the inspector</div>`;
+  tip.hidden=false;const r=stage.getBoundingClientRect();let x=e.clientX-r.left+16,y=e.clientY-r.top+16;
+  if(x+tip.offsetWidth>r.width-8)x=Math.max(8,e.clientX-r.left-tip.offsetWidth-16);
+  tip.style.left=x+'px';tip.style.top=y+'px'});
+ svg.addEventListener('mouseleave',()=>{tip.hidden=true});}
 svg.addEventListener('click',e=>{const g=e.target.closest('[data-id],[data-msg]');if(!g)return;if(g.dataset.msg!==undefined)showMsg(+g.dataset.msg);else show(g.dataset.id)});
 svg.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const g=e.target.closest('[data-id],[data-msg]');if(g){e.preventDefault();g.dispatchEvent(new MouseEvent('click',{bubbles:true}))}}});
 const setLv=d=>{S.deep=d;deepWrap.classList.toggle('deep',d);document.getElementById('lvO').setAttribute('aria-pressed',!d);document.getElementById('lvD').setAttribute('aria-pressed',d)};
