@@ -426,7 +426,7 @@ document.getElementById('panel').addEventListener('click',e=>{const b=e.target.c
   if(!m){tip.hidden=true;return}
   const role=m[0]==='tool'?'user · tool result':m[0];tip.style.setProperty('--c',C[m[0]]||C.user);
   const txt=m[1].length>700?m[1].slice(0,700)+'…':m[1];
-  tip.innerHTML=`<b>${esc(role)}${m[2]?` · ${m[2].toLocaleString()} chars`:''}</b><pre>${esc(txt)}</pre><div class="note" style="margin-top:4px">Click to open in the inspector</div>`;
+  tip.innerHTML=`<b>${esc(role)}${m[2]?` · ${m[2].toLocaleString()} chars`:''}</b><pre>${esc(txt)}</pre>`;
   tip.hidden=false;const r=stage.getBoundingClientRect();let x=e.clientX-r.left+16,y=e.clientY-r.top+16;
   if(x+tip.offsetWidth>r.width-8)x=Math.max(8,e.clientX-r.left-tip.offsetWidth-16);
   tip.style.left=x+'px';tip.style.top=y+'px'});
