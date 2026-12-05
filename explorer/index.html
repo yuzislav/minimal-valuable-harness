@@ -112,7 +112,7 @@ tr.pick td{background:color-mix(in srgb,var(--llm) 8%,transparent)}
 
   <div class="main">
     <div class="stage">
-      <div class="scroll"><svg id="dia" viewBox="0 -34 1000 634" role="img" aria-label="Agentic loop diagram"></svg></div>
+      <div class="scroll"><svg id="dia" viewBox="0 -22 1000 620" role="img" aria-label="Agentic loop diagram"></svg></div>
       <div class="cap">
         <span class="n" id="stepN">0 / 0</span>
         <div><b id="stepT"></b><p id="stepP"></p></div>
@@ -267,7 +267,7 @@ function draw(){
  const stopCol=st.stop==='tool'?C.tool:st.stop==='end'?C.user:st.stop==='max'||st.stop==='bad'?C.bad:C.llm;
  const hl=(id,col)=>`${on.has(id)?'on':''} ${S.sel===id?'sel':''}" style="--hl:${col}`;
  let s=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--mute)"/></marker></defs>`;
- s+=`<g class="node ${hl('request',C.llm)}" data-id="request" tabindex="0" role="button" aria-label="Request body"><rect class="box" x="146" y="-26" width="278" height="616" rx="14" style="fill:color-mix(in srgb,var(--llm) 4%,var(--bg));stroke-dasharray:7 5"/><text x="160" y="-6" class="mono" style="fill:var(--llm);font-size:13px;font-weight:500">{ one JSON request body }</text></g>`;
+ s+=`<g class="node ${hl('request',C.llm)}" data-id="request" tabindex="0" role="button" aria-label="Request body"><rect class="box" x="146" y="-16" width="278" height="610" rx="14" style="fill:color-mix(in srgb,var(--llm) 4%,var(--bg));stroke-dasharray:7 5"/><text x="160" y="2" class="mono" style="fill:var(--llm);font-size:13px;font-weight:500">{ one JSON request body }</text></g>`;
  for(const [id,d] of Object.entries(W)){
   const col=id==='p-end'||id==='p-user'?C.user:id==='p-max'||id==='p-cut'?C.bad:['p-tool','p-back','p-mcp'].includes(id)?(st.stop==='bad'?C.bad:C.tool):id==='p-save'?C.assistant:C.llm;
   const det=['p-save','p-mcp'].includes(id)?' d':'';
@@ -276,23 +276,23 @@ function draw(){
  // user
  s+=`<g class="node ${hl('user',C.user)}" data-id="user" tabindex="0" role="button" aria-label="User"><rect class="box" x="14" y="405" width="104" height="70" rx="35" style="fill:color-mix(in srgb,var(--user) 13%,var(--bg));stroke:var(--user)"/><text x="66" y="445" class="t1" text-anchor="middle" style="fill:var(--user)">User</text></g>`;
  // system prompt
- s+=box('system',160,25,250,212,tx(176,54,'System prompt')+`<text x="396" y="54" class="mono" text-anchor="end" style="fill:var(--llm)">"system"</text>`+tx(176,74,'sent with every call','t2')+
-  `<g class="o">${tx(176,124,'Who the agent is,','t2')}${tx(176,144,'which tools and skills exist,','t2')}${tx(176,164,'how to call a tool.','t2')}</g>`).replace('class="node"',`class="node ${hl('system',C.system)}"`);
- s+=`<g class="d">`+['sys-tools|Tools: weather, curl, exec, read_skill','sys-skills|Skills: joke_skill, morning_routine','sys-format|Format: <tool_call> XML + examples'].map((r,i)=>{const[id,l]=r.split('|');return `<g class="node ${on.has(id)?'on':''} ${S.sel===id?'sel':''}" style="--hl:var(--llm)" data-id="${id}" tabindex="0" role="button" aria-label="${esc(INFO[id].t)}"><rect class="box" x="174" y="${88+i*40}" width="222" height="32" rx="6"/>${tx(184,109+i*40,l,'t2')}</g>`}).join('')+
-  `<text x="184" y="226" class="t2" style="font-size:11px;fill:var(--tool)">+ MCP tools merged into this list</text></g>`;
+ s+=box('system',160,14,250,192,tx(176,40,'System prompt')+`<text x="396" y="40" class="mono" text-anchor="end" style="fill:var(--llm)">"system"</text>`+tx(176,58,'sent with every call','t2')+
+  `<g class="o">${tx(176,104,'Who the agent is,','t2')}${tx(176,124,'which tools and skills exist,','t2')}${tx(176,144,'how to call a tool.','t2')}</g>`).replace('class="node"',`class="node ${hl('system',C.system)}"`);
+ s+=`<g class="d">`+['sys-tools|Tools: weather, curl, exec, read_skill','sys-skills|Skills: joke_skill, morning_routine','sys-format|Format: <tool_call> XML + examples'].map((r,i)=>{const[id,l]=r.split('|');return `<g class="node ${on.has(id)?'on':''} ${S.sel===id?'sel':''}" style="--hl:var(--llm)" data-id="${id}" tabindex="0" role="button" aria-label="${esc(INFO[id].t)}"><rect class="box" x="174" y="${72+i*38}" width="222" height="30" rx="6"/>${tx(184,92+i*38,l,'t2')}</g>`}).join('')+
+  `<text x="184" y="196" class="t2" style="font-size:11px;fill:var(--tool)">+ MCP tools merged into this list</text></g>`;
  // messages
  const mh=S.msgs.length;
- let rows='';const maxRows=S.facts?4:6,shown=S.msgs.slice(-maxRows);
- shown.forEach((m,i)=>{const y=318+i*34,col=C[m[0]]||C.user,idx=mh-shown.length+i;
+ let rows='';const maxRows=S.facts?5:7,shown=S.msgs.slice(-maxRows);
+ shown.forEach((m,i)=>{const y=286+i*34,col=C[m[0]]||C.user,idx=mh-shown.length+i;
   const role=m[0]==='tool'?'user · tool result':m[0];
   rows+=`<g class="node" data-msg="${idx}" tabindex="0" role="button" aria-label="${esc(role)} message"><rect x="174" y="${y}" width="222" height="28" rx="5" fill="color-mix(in srgb,${col} 13%,var(--bg))" stroke="${col}" stroke-width="1"/><rect x="174" y="${y}" width="5" height="28" rx="2" fill="${col}"/><text x="186" y="${y+18}" class="lab" style="fill:${col}">${esc(role)}</text><text x="${m[0]==='tool'?296:262}" y="${y+18}" class="mono" style="fill:var(--ink)">${esc(m[1].replace(/\n/g,' ').slice(0,(m[0]==='tool'?11:19)-(m[2]?5:0)))}…</text>${m[2]?`<text x="390" y="${y+18}" class="lab" text-anchor="end" style="fill:${col}">${(m[2]/1000).toFixed(1)}k</text>`:''}</g>`;});
- if(S.trim) rows=`<text x="186" y="297" class="lab" style="fill:var(--bad)">✂ ${esc(S.trim)}</text>`+rows;
- if(mh>maxRows) rows=tx(186,S.trim?313:312,`+ ${mh-maxRows} earlier`,'t2')+rows;
- if(!mh) rows=tx(285,400,S.step?'rolled back: question removed':'empty: press Play','t2','middle');
+ if(S.trim) rows=`<text x="186" y="265" class="lab" style="fill:var(--bad)">✂ ${esc(S.trim)}</text>`+rows;
+ if(mh>maxRows) rows=tx(186,S.trim?281:280,`+ ${mh-maxRows} earlier`,'t2')+rows;
+ if(!mh) rows=tx(285,380,S.step?'rolled back: question removed':'empty: press Play','t2','middle');
  const used=2400+(S.facts?150:0)+S.msgs.reduce((a,m)=>a+(m[2]||m[1].length),0),pct=Math.min(1,used/16000);
- s+=`<g class="node ${hl('messages',C.user)}" data-id="messages" tabindex="0" role="button" aria-label="Messages"><rect class="box" x="160" y="250" width="250" height="330" rx="10"/>${tx(176,280,'Messages')}${`<text x="396" y="280" class="mono" text-anchor="end" style="fill:var(--llm)">"messages": [${mh}]</text>`}</g>${rows}`;
- if(S.facts)s+=`<line x1="168" y1="453" x2="402" y2="453" stroke="var(--llm)" stroke-width="2" stroke-dasharray="4 3"/><g class="node ${hl('facts',C.system)}" data-id="facts" tabindex="0" role="button" aria-label="Case facts"><rect class="box" x="174" y="460" width="222" height="62" rx="6" style="stroke:var(--sys);stroke-width:2;stroke-dasharray:5 3"/><text x="184" y="478" class="lab">Case facts</text><text x="386" y="478" class="mono" text-anchor="end" style="fill:var(--llm);font-size:10.5px">▲ cached above</text><text x="184" y="496" class="mono" style="font-size:11px">A-4471 · C-88 · €129.90</text><text x="184" y="513" class="mono" style="font-size:11px">card •••• 5521 · paid</text><text x="386" y="513" class="t2" text-anchor="end" style="font-size:10.5px">not saved</text></g>`;
- s+=`<g class="node ${hl('budget',used>16000?C.bad:C.llm)}" data-id="budget" tabindex="0" role="button" aria-label="Context budget"><rect class="box" x="174" y="530" width="222" height="40" rx="6"/><rect x="182" y="552" width="206" height="8" rx="4" fill="var(--line)"/><rect x="182" y="552" width="${206*pct}" height="8" rx="4" fill="${pct>.8?C.bad:C.llm}"/>${tx(182,546,`context ≈ ${used.toLocaleString()} / 16,000 chars${used>16000?': over!':''}`,'t2')}</g>`;
+ s+=`<g class="node ${hl('messages',C.user)}" data-id="messages" tabindex="0" role="button" aria-label="Messages"><rect class="box" x="160" y="218" width="250" height="370" rx="10"/>${tx(176,248,'Messages')}${`<text x="396" y="248" class="mono" text-anchor="end" style="fill:var(--llm)">"messages": [${mh}]</text>`}</g>${rows}`;
+ if(S.facts)s+=`<line x1="168" y1="457" x2="402" y2="457" stroke="var(--llm)" stroke-width="2" stroke-dasharray="4 3"/><g class="node ${hl('facts',C.system)}" data-id="facts" tabindex="0" role="button" aria-label="Case facts"><rect class="box" x="174" y="464" width="222" height="62" rx="6" style="stroke:var(--sys);stroke-width:2;stroke-dasharray:5 3"/><text x="184" y="482" class="lab">Case facts</text><text x="386" y="482" class="mono" text-anchor="end" style="fill:var(--llm);font-size:10.5px">▲ cached above</text><text x="184" y="500" class="mono" style="font-size:11px">A-4471 · C-88 · €129.90</text><text x="184" y="517" class="mono" style="font-size:11px">card •••• 5521 · paid</text><text x="386" y="517" class="t2" text-anchor="end" style="font-size:10.5px">not saved</text></g>`;
+ s+=`<g class="node ${hl('budget',used>16000?C.bad:C.llm)}" data-id="budget" tabindex="0" role="button" aria-label="Context budget"><rect class="box" x="174" y="538" width="222" height="40" rx="6"/><rect x="182" y="560" width="206" height="8" rx="4" fill="var(--line)"/><rect x="182" y="560" width="${206*pct}" height="8" rx="4" fill="${pct>.8?C.bad:C.llm}"/>${tx(182,554,`context ≈ ${used.toLocaleString()} / 16,000 chars${used>16000?': over!':''}`,'t2')}</g>`;
  // llm
  s+=`<g class="node ${hl('llm',C.llm)}" data-id="llm" tabindex="0" role="button" aria-label="LLM call"><rect class="box" x="490" y="235" width="140" height="110" rx="14"/><rect x="490" y="235" width="140" height="110" rx="14" fill="var(--llm)" opacity="${on.has('llm')?.16:.07}"/>${tx(560,284,'LLM','t1','middle')}${tx(560,306,'stateless','t2','middle')}</g>`;
  s+=`<text x="456" y="280" class="lab" text-anchor="middle" style="fill:var(--llm)">POST</text><text x="560" y="218" class="t2 d" text-anchor="middle">same body shape every call</text>`;
@@ -319,10 +319,10 @@ function draw(){
    <text x="14" y="${y+37}" class="t2" style="font-size:10px;font-weight:600">front matter</text>${lines(t.fm,14,y+52,'var(--ink)')}
    <rect x="10" y="${y+88}" width="128" height="84" rx="4" fill="color-mix(in srgb,var(--tool) ${bOn?24:8}%,var(--bg))" stroke="${bOn?'var(--tool)':'none'}" stroke-width="2"/>
    <text x="14" y="${y+101}" class="t2" style="font-size:10px;font-weight:600;fill:var(--tool)">body</text>${lines(t.body,14,y+116,'var(--ink)')}</g>`;
-   if(fmOn)s+=`<path class="wire on" style="--hl:var(--sys)" d="M138,${y+53} C152,${y+53} 150,${t.id==='morning'?138:150} 172,${t.id==='morning'?138:150}" marker-end="url(#ar)" stroke-dasharray="5 4"/>`;
-   if(bOn)s+=`<path class="wire on" style="--hl:var(--tool)" d="M138,${y+130} C156,${y+130} 150,${318+(shown.length-1)*34+14} 172,${318+(shown.length-1)*34+14}" marker-end="url(#ar)" stroke-dasharray="5 4"/>`;
+   if(fmOn)s+=`<path class="wire on" style="--hl:var(--sys)" d="M138,${y+53} C152,${y+53} 150,${t.id==='morning'?112:122} 172,${t.id==='morning'?112:122}" marker-end="url(#ar)" stroke-dasharray="5 4"/>`;
+   if(bOn)s+=`<path class="wire on" style="--hl:var(--tool)" d="M138,${y+130} C156,${y+130} 150,${286+(shown.length-1)*34+14} 172,${286+(shown.length-1)*34+14}" marker-end="url(#ar)" stroke-dasharray="5 4"/>`;
   });
-  if(fmOn)s+=`<text x="285" y="16" class="lab" text-anchor="middle" style="fill:var(--sys)">front matter → skills index</text>`;
+  if(fmOn)s+=`<text x="8" y="10" class="lab" style="fill:var(--sys);font-size:12px">front matter → index</text>`;
  }
  s+=`<circle id="tok" r="8" fill="var(--llm)" opacity="0"/>`;
  svg.innerHTML=s;svg.classList.toggle('dimtools',S.sc==='chat');
