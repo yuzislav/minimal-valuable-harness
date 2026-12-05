@@ -54,7 +54,8 @@ svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
 .d{display:none}
 .deep .d{display:inline}
 .deep .o{display:none}
-.cap{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px 16px;align-items:center;padding:14px 16px;border-top:1px solid var(--line);background:var(--panel)}
+.cap{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto 1fr;gap:6px 16px;align-items:center;align-content:start;height:150px;padding:12px 16px;border-top:1px solid var(--line);background:var(--panel)}
+.cap #stepP{grid-column:1/-1;align-self:start;overflow:auto;max-height:100%}
 .cap b{font-size:17px}
 .cap .n{font:600 13px 'JetBrains Mono',monospace;color:var(--mute);white-space:nowrap}
 .cap p{margin:2px 0 0;color:var(--mute);font-size:15px}
@@ -82,7 +83,7 @@ tr.pick td{background:color-mix(in srgb,var(--llm) 8%,transparent)}
 .ph p{font-size:15px;color:var(--mute)}
 .note{font-size:14px;color:var(--mute)}
 @media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}aside{position:static}.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-@media(max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}.cap{grid-template-columns:minmax(0,1fr)}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font:600 12px Inter,sans-serif;color:var(--mute)}}
+@media(max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}.cap{grid-template-columns:auto minmax(0,1fr);height:auto;min-height:190px}.cap .ctrls{grid-column:1/-1}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font:600 12px Inter,sans-serif;color:var(--mute)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -115,8 +116,9 @@ tr.pick td{background:color-mix(in srgb,var(--llm) 8%,transparent)}
       <div class="scroll"><svg id="dia" viewBox="0 -22 1000 620" role="img" aria-label="Agentic loop diagram"></svg></div>
       <div class="cap">
         <span class="n" id="stepN">0 / 0</span>
-        <div><b id="stepT"></b><p id="stepP"></p></div>
+        <b id="stepT"></b>
         <div class="ctrls"><button id="prev" aria-label="Previous step">Back</button><button id="play" class="pri">Play</button><button id="next">Next</button></div>
+        <p id="stepP"></p>
       </div>
       <div class="legend"><span><i style="background:var(--sys)"></i>system</span><span><i style="background:var(--user)"></i>user</span><span><i style="background:var(--asst)"></i>assistant</span><span><i style="background:var(--tool)"></i>tool call and result</span><span><i style="background:var(--bad)"></i>error or cut-off</span></div>
     </div>
